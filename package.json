@@ -80,7 +80,7 @@
         "eslint-plugin-prettier": "^5.5.6",
         "eslint-plugin-promise": "^7.2.1",
         "globals": "^17.0.0",
-        "jsdom": "^26.1.0",
+        "jsdom": "^31.0.1",
         "prettier": "^3.8.1",
         "publint": "^0.3.25",
         "reflect-metadata": "^0.2.2",
