@@ -150,9 +150,14 @@ describe('multiple Needle instance guard', () => {
 
         it('names both locations in the message', () => {
             registerNeedleInstance({ version: '1.0.0', format: 'esm', location: ESM });
-            expect(() => registerNeedleInstance({ version: '1.0.0', format: 'esm', location: NESTED })).toThrow(
-                new RegExp(`${ESM}[\\s\\S]*${NESTED}`.replace(/[.]/g, '\\.')),
-            );
+            let message = '';
+            try {
+                registerNeedleInstance({ version: '1.0.0', format: 'esm', location: NESTED });
+            } catch (e) {
+                message = (e as Error).message;
+            }
+            expect(message).toContain(ESM);
+            expect(message).toContain(NESTED);
         });
     });
 
