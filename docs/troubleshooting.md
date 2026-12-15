@@ -21,7 +21,7 @@ Metadata for the constructor was not emitted.
 
 ## `Multiple copies of @morgan-stanley/needle have been loaded ... This is not supported.`
 
-Two separately installed or bundled copies of Needle are loaded in one app. See [Multiple instances](multiple-instances.md) for why this breaks DI, how to dedupe, and the `allowMultipleInstances` override.
+Two separately installed or bundled copies of Needle are loaded in one app. See [Multiple instances](multiple-instances.md) for why this breaks DI, how to dedupe, and the opt-out.
 
 ## `max tree depth has been reached`
 

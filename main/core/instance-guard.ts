@@ -1,5 +1,3 @@
-import { DI_ROOT_INJECTOR_KEY } from '../constants/constants.js';
-import { IInjector } from '../contracts/contracts.js';
 import { getGlobal } from './globals.js';
 import { getLogger } from './logger.js';
 
@@ -10,8 +8,8 @@ export const NEEDLE_INSTANCES_KEY = Symbol.for('needle.morganstanley.com.instanc
 
 /**
  * Set `globalThis[NEEDLE_ALLOW_MULTIPLE_INSTANCES_KEY] = true` before any copy of Needle is imported to downgrade
- * the multiple-instance error to a warning. Equivalent to `configuration.allowMultipleInstances = true`, but usable
- * before the root injector exists (e.g. in a setup file or at the top of an entry bundle).
+ * the multiple-instance error to a warning. It has to be set before the second copy loads, so do it in a setup file
+ * or at the very top of the entry point (before any static import of Needle is evaluated).
  */
 export const NEEDLE_ALLOW_MULTIPLE_INSTANCES_KEY = Symbol.for('needle.morganstanley.com.allow-multiple-instances');
 
@@ -23,6 +21,36 @@ export const MULTIPLE_INSTANCES_DOCS_URL = 'https://morganstanley.github.io/need
 export interface INeedleInstanceInfo {
     version: string;
     format: string;
+    /**
+     * Where this copy was loaded from (module URL or file name). Used to tell a re-evaluation of the same install
+     * from a second install. When missing for either copy, the guard falls back to comparing versions only.
+     */
+    location?: string;
+}
+
+/**
+ * Reduces a module location to an id for the *install* it belongs to, so that:
+ * - the ESM build (`dist/main/core/x.js`) and CommonJS build (`dist/cjs/main/core/x.js`) of one install match,
+ * - re-evaluating the same file (query strings used for cache busting, `file://` vs plain paths) matches.
+ * Returns `undefined` when there is no location.
+ * @internal
+ */
+export function getInstallId(location: string | undefined): string | undefined {
+    if (typeof location !== 'string' || location === '') {
+        return undefined;
+    }
+    let id = location.replace(/[?#].*$/, '');
+    if (/^file:/i.test(id)) {
+        id = id.replace(/^file:\/\/(localhost)?/i, '');
+        try {
+            id = decodeURIComponent(id);
+        } catch {
+            // keep the raw value if it is not valid percent-encoding
+        }
+        id = id.replace(/^\/([A-Za-z]:)/, '$1');
+    }
+    id = id.replace(/\\/g, '/').replace(/^[A-Za-z]:/, (drive) => drive.toLowerCase());
+    return id.replace(/(?:\/cjs)?\/main\/core\/[^/]+$/, '');
 }
 
 /**
@@ -30,10 +58,14 @@ export interface INeedleInstanceInfo {
  * @internal
  */
 export function multipleInstancesMessage(existing: INeedleInstanceInfo, incoming: INeedleInstanceInfo): string {
-    const versions =
-        existing.version === incoming.version
-            ? `The same version (${incoming.version}) has been loaded twice (from two separate installs or bundles).`
-            : `Versions loaded: ${existing.version} (${existing.format}) and ${incoming.version} (${incoming.format}).`;
+    let versions: string;
+    if (existing.version !== incoming.version) {
+        versions = `Versions loaded: ${existing.version} (${existing.format}) and ${incoming.version} (${incoming.format}).`;
+    } else if (existing.location != null && incoming.location != null) {
+        versions = `The same version (${incoming.version}) has been loaded from two separate locations: ${existing.location} and ${incoming.location}.`;
+    } else {
+        versions = `The same version (${incoming.version}) has been loaded twice (from two separate installs or bundles).`;
+    }
     return [
         'Multiple copies of @morgan-stanley/needle have been loaded in the same application. This is not supported.',
         versions,
@@ -43,26 +75,33 @@ export function multipleInstancesMessage(existing: INeedleInstanceInfo, incoming
         'To fix: make sure only one copy is installed and bundled - run `npm ls @morgan-stanley/needle`, then ' +
             '`npm dedupe`, or pin a single version with package.json "overrides" (npm), "resolutions" (yarn) or ' +
             '"pnpm.overrides" (pnpm), and avoid bundling Needle into more than one bundle (mark it as shared/external).',
-        'To opt out (at your own risk): set `getRootInjector().configuration.allowMultipleInstances = true` before ' +
-            "the second copy loads, or set `globalThis[Symbol.for('needle.morganstanley.com.allow-multiple-instances')] = true` " +
+        "To opt out (at your own risk): set `globalThis[Symbol.for('needle.morganstanley.com.allow-multiple-instances')] = true` " +
             'before any copy of Needle is imported. The error then becomes a warning.',
         `More details: ${MULTIPLE_INSTANCES_DOCS_URL}`,
     ].join('\n');
 }
 
 function isAllowed(): boolean {
-    const host = getGlobal();
-    if (host[NEEDLE_ALLOW_MULTIPLE_INSTANCES_KEY] === true) {
-        return true;
-    }
-    const root = host[DI_ROOT_INJECTOR_KEY] as IInjector | undefined;
-    return root?.configuration?.allowMultipleInstances === true;
+    return getGlobal()[NEEDLE_ALLOW_MULTIPLE_INSTANCES_KEY] === true;
 }
 
 /**
- * Records that a copy of Needle has loaded and throws if a different copy is already present.
- * The ESM and CommonJS builds of the *same* version are one install loaded in two formats; that case is handled
- * (with a warning) by `registerLoadedFormat` and is not treated as a duplicate here.
+ * Whether two loaded copies are separate installs. The same install loaded again (the same file re-evaluated by
+ * `jest.resetModules()`, hot reloading, ...) or loaded in both formats (ESM and CommonJS) is *not* a duplicate:
+ * the dual-format case is reported separately (as a warning) by `registerLoadedFormat`.
+ * When either location is unknown the only thing left to compare is the version.
+ */
+function isDifferentInstall(existing: INeedleInstanceInfo, incoming: INeedleInstanceInfo): boolean {
+    const existingId = getInstallId(existing.location);
+    const incomingId = getInstallId(incoming.location);
+    if (existingId != null && incomingId != null) {
+        return existingId !== incomingId;
+    }
+    return existing.version !== incoming.version;
+}
+
+/**
+ * Records that a copy of Needle has loaded and throws if a different install is already present.
  * @internal
  */
 export function registerNeedleInstance(incoming: INeedleInstanceInfo): void {
@@ -73,19 +112,26 @@ export function registerNeedleInstance(incoming: INeedleInstanceInfo): void {
         host[NEEDLE_INSTANCES_KEY] = instances;
     }
 
-    const conflict = instances.find(
-        (existing) => existing.version !== incoming.version || existing.format === incoming.format,
+    const conflict = instances.find((existing) => isDifferentInstall(existing, incoming));
+    const message = conflict == null ? undefined : multipleInstancesMessage(conflict, incoming);
+    if (message != null && !isAllowed()) {
+        // A copy that is rejected never finishes loading, so it is not recorded (the original can still reload).
+        throw new Error(message);
+    }
+
+    // A re-evaluation of a copy we already know about replaces its record instead of adding another one.
+    const incomingId = getInstallId(incoming.location);
+    const known = instances.findIndex(
+        (existing) =>
+            existing.format === incoming.format && incomingId != null && getInstallId(existing.location) === incomingId,
     );
-    instances.push({ ...incoming });
-
-    if (conflict == null) {
-        return;
+    if (known >= 0) {
+        instances[known] = { ...incoming };
+    } else {
+        instances.push({ ...incoming });
     }
 
-    const message = multipleInstancesMessage(conflict, incoming);
-    if (isAllowed()) {
+    if (message != null) {
         getLogger().warn(message);
-        return;
     }
-    throw new Error(message);
 }

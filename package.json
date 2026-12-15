@@ -7,7 +7,9 @@
     "type": "module",
     "sideEffects": [
         "./dist/main/index.js",
-        "./dist/cjs/main/index.js"
+        "./dist/main/core/instance-check.js",
+        "./dist/cjs/main/index.js",
+        "./dist/cjs/main/core/instance-check.js"
     ],
     "main": "./dist/cjs/main/index.js",
     "module": "./dist/main/index.js",
