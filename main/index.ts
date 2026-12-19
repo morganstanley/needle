@@ -1,3 +1,6 @@
+// Must stay the first import: it runs before any module that touches the shared global (see core/instance-check.ts).
+import './core/instance-check.js';
+
 export * from './annotations/inject.js';
 export * from './annotations/injectable.js';
 export * from './annotations/strategy.js';
@@ -18,6 +21,8 @@ export * from './core/util.functions.js';
 export * from './core/injector.js';
 export * from './core/errors.js';
 export * from './core/logger.js';
+export { NEEDLE_ALLOW_MULTIPLE_INSTANCES_KEY } from './core/instance-guard.js';
+export { NEEDLE_VERSION } from './core/version.js';
 
 import { Injector } from './core/injector.js';
 import { getRootInjector } from './core/util.functions.js';
