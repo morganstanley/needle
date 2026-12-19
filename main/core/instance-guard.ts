@@ -23,7 +23,8 @@ export interface INeedleInstanceInfo {
     format: string;
     /**
      * Where this copy was loaded from (module URL or file name). Used to tell a re-evaluation of the same install
-     * from a second install. When missing for either copy, the guard falls back to comparing versions only.
+     * from a second install of the same version. A different version is always a duplicate, whatever the location.
+     * When the location is missing for either copy, the guard can only compare versions.
      */
     location?: string;
 }
@@ -86,18 +87,24 @@ function isAllowed(): boolean {
 }
 
 /**
- * Whether two loaded copies are separate installs. The same install loaded again (the same file re-evaluated by
- * `jest.resetModules()`, hot reloading, ...) or loaded in both formats (ESM and CommonJS) is *not* a duplicate:
- * the dual-format case is reported separately (as a warning) by `registerLoadedFormat`.
- * When either location is unknown the only thing left to compare is the version.
+ * Whether two loaded copies are separate copies of Needle. A different version is always a duplicate, even when both
+ * copies report the same location (for example 0.3.38 and 1.0.0 bundled into one file, which share one `import.meta.url`).
+ * With the same version, the location tells a re-evaluation of the same install (the same file re-evaluated by
+ * `jest.resetModules()`, hot reloading, ...) or the same install loaded in both formats (ESM and CommonJS) apart from a
+ * second install. The dual-format case is reported separately (as a warning) by `registerLoadedFormat`.
+ * When either location is unknown, only the versions can be compared.
  */
 function isDifferentInstall(existing: INeedleInstanceInfo, incoming: INeedleInstanceInfo): boolean {
+    if (existing.version !== incoming.version) {
+        return true;
+    }
+    // same version: only a different known location is a duplicate
     const existingId = getInstallId(existing.location);
     const incomingId = getInstallId(incoming.location);
     if (existingId != null && incomingId != null) {
         return existingId !== incomingId;
     }
-    return existing.version !== incoming.version;
+    return false;
 }
 
 /**

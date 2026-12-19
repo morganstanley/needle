@@ -8,7 +8,7 @@ All notable changes to this project are documented in this file.
 - Added a CommonJS build alongside ESM, with an `exports` map (`import`/`require`, each with its own types) - see `docs/module-formats.md`.
 - Needle logs a one-time warning when both its ESM and CommonJS copies are loaded in the same process.
 - Needle throws a clear error when a second, separately installed copy of itself is loaded in the same app (the copies share one global root injector, so DI would silently break) - see `docs/multiple-instances.md`:
-  - Copies are told apart by where they were loaded from, so re-evaluating the same install (`jest.resetModules()`, hot reloading) and loading the ESM and CommonJS builds of one install are not treated as duplicates.
+  - A different version is always treated as a duplicate. Copies of the same version are told apart by where they were loaded from, so re-evaluating the same install (`jest.resetModules()`, hot reloading) and loading the ESM and CommonJS builds of one install are not treated as duplicates.
   - The check runs first when the package is loaded, before Needle touches any shared global.
   - Opt out (at your own risk) by setting `globalThis[Symbol.for('needle.morganstanley.com.allow-multiple-instances')] = true` before any copy of Needle is imported; the error then becomes a warning.
 - Support for standard (TC39) decorators, without `experimentalDecorators`, `emitDecoratorMetadata` or `reflect-metadata` - see `docs/standard-decorators.md`:

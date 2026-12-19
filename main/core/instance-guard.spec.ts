@@ -111,9 +111,10 @@ describe('multiple Needle instance guard', () => {
             expect(host[NEEDLE_INSTANCES_KEY]).toHaveLength(2);
         });
 
-        it('allows an in-place upgrade of the same install (same path, new version) to reload', () => {
+        it('allows the same version to be loaded again from the same location', () => {
             registerNeedleInstance({ version: '1.0.0', format: 'esm', location: ESM });
-            expect(() => registerNeedleInstance({ version: '1.0.1', format: 'esm', location: ESM })).not.toThrow();
+            expect(() => registerNeedleInstance({ version: '1.0.0', format: 'esm', location: ESM })).not.toThrow();
+            expect(logger.warn).not.toHaveBeenCalled();
         });
 
         it('re-evaluating the real module in the same realm is not a conflict', async () => {
@@ -127,6 +128,28 @@ describe('multiple Needle instance guard', () => {
     });
 
     describe('a second install', () => {
+        it('throws when different versions share the same location (two versions bundled into one file)', () => {
+            const bundle = 'file:///app/dist/bundle.js';
+            registerNeedleInstance({ version: '0.3.38', format: 'esm', location: bundle });
+            expect(() => registerNeedleInstance({ version: '1.0.0', format: 'esm', location: bundle })).toThrow(
+                /Versions loaded: 0\.3\.38 \(esm\) and 1\.0\.0 \(esm\)/,
+            );
+        });
+
+        it('throws when the same location is loaded again with a different version (in-place upgrade)', () => {
+            registerNeedleInstance({ version: '1.0.0', format: 'esm', location: ESM });
+            expect(() => registerNeedleInstance({ version: '1.0.1', format: 'esm', location: ESM })).toThrow(
+                /1\.0\.0 \(esm\) and 1\.0\.1 \(esm\)/,
+            );
+        });
+
+        it('throws when the same version is loaded from a different location', () => {
+            registerNeedleInstance({ version: '1.0.0', format: 'cjs', location: CJS });
+            expect(() => registerNeedleInstance({ version: '1.0.0', format: 'cjs', location: NESTED })).toThrow(
+                /same version \(1\.0\.0\) has been loaded from two separate locations/,
+            );
+        });
+
         it('throws when a different install of the same version is loaded', () => {
             registerNeedleInstance({ version: '1.0.0', format: 'esm', location: ESM });
             expect(() => registerNeedleInstance({ version: '1.0.0', format: 'esm', location: NESTED })).toThrow(
