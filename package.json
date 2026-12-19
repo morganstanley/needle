@@ -5,14 +5,25 @@
     "license": "Apache-2.0",
     "author": "Morgan Stanley",
     "type": "module",
-    "main": "./dist/main/index.js",
+    "sideEffects": [
+        "./dist/main/index.js",
+        "./dist/cjs/main/index.js"
+    ],
+    "main": "./dist/cjs/main/index.js",
     "module": "./dist/main/index.js",
     "types": "./dist/main/index.d.ts",
     "exports": {
         ".": {
-            "types": "./dist/main/index.d.ts",
-            "import": "./dist/main/index.js"
-        }
+            "import": {
+                "types": "./dist/main/index.d.ts",
+                "default": "./dist/main/index.js"
+            },
+            "require": {
+                "types": "./dist/cjs/main/index.d.ts",
+                "default": "./dist/cjs/main/index.js"
+            }
+        },
+        "./package.json": "./package.json"
     },
     "keywords": [
         "injection",
@@ -25,8 +36,10 @@
         "morgan stanley"
     ],
     "scripts": {
-        "clean": "rimraf dist reports ../build ../install ../packages docs",
-        "build": "tsc -p main/tsconfig.json",
+        "clean": "rimraf dist reports ../build ../install ../packages docs/api",
+        "build": "npm run build:esm && npm run build:cjs",
+        "build:esm": "tsc -p main/tsconfig.json",
+        "build:cjs": "tsc -p main/tsconfig.cjs.json && node scripts/write-cjs-package.mjs",
         "postbuild": "npm run copy",
         "build:watch": "tsc --watch -p main/tsconfig.json",
         "build:verify": "concurrently --kill-others-on-fail npm:lint npm:test npm:build",
@@ -35,20 +48,28 @@
         "bench": "node -e \"require('fs').mkdirSync('reports/bench',{recursive:true})\" && vitest bench --run --config vitest.bench.config.ts --outputJson reports/bench/bench-results.json",
         "bench:report": "npm run bench && node bench/generate-bench-report.mjs",
         "bench:report:html": "node bench/generate-bench-report.mjs",
-        "test": "npm run test:types && vitest run",
-        "test:types": "tsc -p spec/tsconfig.json --noEmit",
+        "test": "npm run test:types && vitest run && npm run test:standard",
+        "test:types": "tsc -p spec/tsconfig.json --noEmit && tsc -p spec-standard/tsconfig.json --noEmit",
         "test:watch": "vitest",
         "test:watch:coverage": "vitest --coverage",
         "lint": "eslint . --ext .ts,.js",
         "lint:fix": "eslint . --ext .ts,.js --fix",
-        "prepublishOnly": "npm run build:release"
+        "prepublishOnly": "npm run build:release",
+        "lint:package": "publint",
+        "audit:prod": "npm audit --omit=dev",
+        "examples": "tsc -p examples/tsconfig.json && node scripts/run-examples.mjs",
+        "test:package": "node scripts/test-package.mjs",
+        "lint:types": "node scripts/check-types.mjs",
+        "test:standard": "vitest run --config vitest.standard.config.ts",
+        "test:standard:tsc": "node scripts/test-standard-native.mjs tsc",
+        "test:standard:esbuild": "node scripts/test-standard-native.mjs esbuild"
     },
     "devDependencies": {
         "@eslint/js": "^10.0.1",
-        "@types/node": "^24.5.2",
+        "@types/node": "^26.6.11",
         "@typescript-eslint/eslint-plugin": "^8.35.0",
         "@typescript-eslint/parser": "^8.35.0",
-        "@vitest/coverage-v8": "^4.1.10",
+        "@vitest/coverage-v8": "^4.1.12",
         "ajv": "^6.10.2",
         "concurrently": "^9.2.4",
         "copyfiles": "^2.4.1",
@@ -57,20 +78,24 @@
         "eslint-plugin-prettier": "^5.5.6",
         "eslint-plugin-promise": "^7.3.0",
         "globals": "^17.0.0",
-        "jsdom": "^26.1.0",
+        "jsdom": "^31.0.1",
         "prettier": "^3.8.1",
+        "publint": "^0.3.25",
         "reflect-metadata": "^0.2.2",
-        "rimraf": "^6.0.1",
+        "rimraf": "^6.1.4",
         "source-map": "0.7.6",
         "typedoc": "^0.28.15",
         "typescript": "^5.9.3",
         "typescript-eslint": "^8.71.1",
         "unplugin-swc": "^1.5.8",
         "vite-tsconfig-paths": "^5.1.4",
-        "vitest": "^4.1.10"
+        "vitest": "^4.1.12"
     },
     "peerDependencies": {
         "typescript": ">=3.4"
+    },
+    "engines": {
+        "node": ">=20"
     },
     "repository": {
         "type": "git",

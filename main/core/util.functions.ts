@@ -6,6 +6,7 @@ import {
     Newable,
     ResolvedType,
     StringOrSymbol,
+    Token,
 } from '../contracts/contracts.js';
 import { getGlobal } from './globals.js';
 
@@ -14,7 +15,7 @@ const globalReference = getGlobal();
  * Gets the root injector
  */
 export function getRootInjector(): IInjector {
-    return globalReference[DI_ROOT_INJECTOR_KEY];
+    return globalReference[DI_ROOT_INJECTOR_KEY] as IInjector;
 }
 
 /**
@@ -23,9 +24,15 @@ export function getRootInjector(): IInjector {
  * @param ancestry
  * @param options
  */
+export function get<T>(token: Token<T>, ancestry?: unknown[]): T;
 export function get<T>(
     type: T,
-    ancestry: any[] = [],
+    ancestry?: unknown[],
+    options?: T extends Newable ? IConstructionOptions<T> : never,
+): InstanceOfType<ResolvedType<T>>;
+export function get<T>(
+    type: T,
+    ancestry: unknown[] = [],
     options?: T extends Newable ? IConstructionOptions<T> : never,
 ): InstanceOfType<ResolvedType<T>> {
     return getRootInjector().get(type, ancestry, options);
@@ -35,6 +42,8 @@ export function get<T>(
  * Gets an instance of a type or returns undefined if no registration
  * @param type The type to be resolved
  */
+export function getOptional<T>(token: Token<T>): T | undefined;
+export function getOptional<T extends Newable>(type: T | StringOrSymbol): InstanceOfType<ResolvedType<T>> | undefined;
 export function getOptional<T extends Newable>(type: T | StringOrSymbol): InstanceOfType<ResolvedType<T>> | undefined {
     return getRootInjector().getOptional<T>(type);
 }
@@ -44,7 +53,7 @@ export function getOptional<T extends Newable>(type: T | StringOrSymbol): Instan
  */
 export function getLazy<T>(
     type: T,
-    ancestry: any[] = [],
+    ancestry: unknown[] = [],
     options?: T extends Newable ? IConstructionOptions<T> : never,
 ): () => InstanceOfType<ResolvedType<T>> {
     return () => get(type, ancestry, options);
@@ -53,7 +62,7 @@ export function getLazy<T>(
 /**
  * Returns an Array of the all types registered in the container
  */
-export function getRegisteredTypes(): Array<any> {
+export function getRegisteredTypes(): Array<unknown> {
     return getRootInjector().getRegisteredTypes();
 }
 

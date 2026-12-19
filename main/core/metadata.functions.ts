@@ -1,22 +1,28 @@
+import { IInjectionConfiguration, Newable } from '../contracts/contracts.js';
 import { getRootInjector } from './util.functions.js';
 
 /* Consumers must import the "reflect-metadata" polyfill. */
-declare const Reflect: any;
+declare const Reflect: { getMetadata?(key: string, target: unknown): unknown[] | undefined } | undefined;
+
+const reflectedTypes = (constr: unknown) =>
+    Reflect?.getMetadata?.('design:paramtypes', constr) as Newable[] | undefined;
 
 /**
  * Gets an array of types defined in a types constructor
+ * @param registration the registration selected for this construction (e.g. one made in a child scope). When omitted,
+ * the root injector's registration is used.
  */
-export function getConstructorTypes<T = unknown>(constr: T): any[] {
+export function getConstructorTypes<T = unknown>(constr: T, registration?: IInjectionConfiguration): Newable[] {
     const rootInjector = getRootInjector();
-    const registration = rootInjector.getRegistrationForType(constr);
+    registration = registration ?? rootInjector.getRegistrationForType(constr);
     const metadataModel = rootInjector.configuration.metadataMode;
     switch (metadataModel) {
         case 'explicit':
             return registration?.metadata ?? [];
         case 'reflection':
-            return Reflect?.getMetadata?.('design:paramtypes', constr) || [];
+            return reflectedTypes(constr) || [];
         case 'both':
-            return registration?.metadata ?? Reflect?.getMetadata?.('design:paramtypes', constr) ?? [];
+            return registration?.metadata ?? reflectedTypes(constr) ?? [];
         default:
             return [];
     }
