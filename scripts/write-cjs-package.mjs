@@ -13,3 +13,15 @@ if (stamped === src) {
     throw new Error(`Could not stamp module format in ${formatFile}`);
 }
 writeFileSync(formatFile, stamped);
+
+// Stamp where the CommonJS copy was loaded from: `import.meta.url` in the source becomes `__filename`.
+const locationFile = 'dist/cjs/main/core/module-location.js';
+const locationSrc = readFileSync(locationFile, 'utf8');
+const locationStamped = locationSrc.replace(
+    /(NEEDLE_MODULE_LOCATION = )import\.meta\.url/,
+    "$1typeof __filename === 'string' ? __filename : undefined",
+);
+if (locationStamped === locationSrc) {
+    throw new Error(`Could not stamp module location in ${locationFile}`);
+}
+writeFileSync(locationFile, locationStamped);

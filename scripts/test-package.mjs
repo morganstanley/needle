@@ -1,8 +1,8 @@
 // Packs the library, installs the tarball into a throwaway project and exercises it the way a consumer would:
-// import() (ESM), require() (CJS), both copies loaded together (the dual package hazard), and standard (TC39)
+// import() (ESM), require() (CJS), both copies loaded together (the dual package hazard), a nested second install (which must be rejected) and standard (TC39)
 // decorators compiled by tsc against each build.
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, readdirSync, rmSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, writeFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import ts from 'typescript';
@@ -101,6 +101,51 @@ console.log('dual ok');
 `,
     );
 
+    // 3b. A second, separately installed copy (a nested node_modules copy) is reported with a clear error, while
+    //     re-evaluating the *same* install (what jest.resetModules() and hot reloading do) is not.
+    const nestedScope = join(work, 'nested', 'node_modules', '@morgan-stanley');
+    mkdirSync(nestedScope, { recursive: true });
+    cpSync(join(work, 'node_modules', '@morgan-stanley', 'needle'), join(nestedScope, 'needle'), { recursive: true });
+    writeFileSync(
+        join(work, 'duplicate.mjs'),
+        `
+import assert from 'node:assert';
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+const require = createRequire(import.meta.url);
+const nestedRequire = createRequire(join(process.cwd(), 'nested', 'index.js'));
+const message = /Multiple copies of @morgan-stanley\\/needle have been loaded.*not supported/;
+
+await import('@morgan-stanley/needle');
+require('@morgan-stanley/needle'); // the CommonJS build of the same install is not a duplicate
+
+// a second, separate install is rejected, from either build
+assert.throws(() => nestedRequire('@morgan-stanley/needle'), message);
+const nestedEsm = join(process.cwd(), 'nested/node_modules/@morgan-stanley/needle/dist/main/index.js');
+await assert.rejects(import(pathToFileURL(nestedEsm).href), message);
+
+// re-evaluating the same install (module cache cleared, as jest.resetModules() does) is fine
+const installDir = join(process.cwd(), 'node_modules', '@morgan-stanley', 'needle');
+for (let i = 0; i < 3; i++) {
+    for (const key of Object.keys(require.cache)) {
+        if (key.startsWith(installDir)) delete require.cache[key];
+    }
+    require('@morgan-stanley/needle');
+}
+
+// the documented opt-out turns the error into a warning
+const warnings = [];
+const origWarn = console.warn;
+console.warn = (msg) => warnings.push(String(msg));
+globalThis[Symbol.for('needle.morganstanley.com.allow-multiple-instances')] = true;
+nestedRequire('@morgan-stanley/needle');
+console.warn = origWarn;
+assert.ok(warnings.some((w) => message.test(w)), 'opt-out logs a warning');
+console.log('duplicate ok');
+`,
+    );
+
     // 4. Standard (TC39) decorators against the built package, from both the ESM and the CJS build.
     //    Compiled with tsc's native decorator emit (no experimentalDecorators, no reflect-metadata).
     const standardSource = (importLine) => `
@@ -158,7 +203,7 @@ console.log('standard decorators ok (' + FORMAT + ')');
             ts.ModuleKind.CommonJS,
         ),
     );
-    for (const f of ['cjs.cjs', 'esm.mjs', 'dual.mjs', 'standard-esm.mjs', 'standard-cjs.cjs']) {
+    for (const f of ['cjs.cjs', 'esm.mjs', 'dual.mjs', 'duplicate.mjs', 'standard-esm.mjs', 'standard-cjs.cjs']) {
         run(process.execPath, [f], work);
     }
     console.log('package consumer tests passed');
