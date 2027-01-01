@@ -90,7 +90,7 @@
         "typescript": "^5.9.3",
         "typescript-eslint": "^8.71.1",
         "unplugin-swc": "^1.5.8",
-        "vite-tsconfig-paths": "^5.1.4",
+        "vite-tsconfig-paths": "^6.1.1",
         "vitest": "^4.1.12"
     },
     "peerDependencies": {
